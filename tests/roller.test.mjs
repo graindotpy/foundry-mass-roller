@@ -75,3 +75,26 @@ test("combineRollModes", () => {
   assert.equal(combineRollModes(["selfroll", "blindroll"], false), null);
   assert.equal(combineRollModes(["nonsense"], false), "publicroll");
 });
+
+test("damageMultiplier", async () => {
+  const { damageMultiplier } = await import("../scripts/damage.mjs");
+  assert.equal(damageMultiplier(false, "half"), 1);
+  assert.equal(damageMultiplier(true, "half"), 0.5);
+  assert.equal(damageMultiplier(true, "none"), 0);
+  assert.equal(damageMultiplier(true, "full"), 1);
+  assert.equal(damageMultiplier(true, "bogus"), 0.5);
+  assert.equal(damageMultiplier(null, "none"), 1);
+});
+
+test("serialize runs operations on one message in order, even after a failure", async () => {
+  const { serialize } = await import("../scripts/damage.mjs");
+  const log = [];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const a = serialize("m1", async () => { log.push("a start"); await wait(20); log.push("a end"); });
+  const b = serialize("m1", async () => { log.push("b start"); throw new Error("boom"); });
+  const c = serialize("m1", async () => { log.push("c start"); await wait(5); log.push("c end"); return 3; });
+  const other = serialize("m2", async () => { log.push("other"); });
+  await a; await assert.rejects(b); assert.equal(await c, 3); await other;
+  assert.deepEqual(log.filter(l => l !== "other"), ["a start", "a end", "b start", "c start", "c end"]);
+  assert.ok(log.indexOf("other") < log.indexOf("a end"));
+});

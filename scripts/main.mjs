@@ -1,5 +1,6 @@
 import { MODULE_ID, collectTargets, massRoll, rollOne, summarize, postSummary } from "./roller.mjs";
 import { MassRollDialog } from "./dialog.mjs";
+import { addDamageControls, applyDamageToSummary, undoDamage } from "./damage.mjs";
 
 /** Open the dialog for the tokens currently selected on the canvas. */
 function openForSelection(options = {}) {
@@ -8,6 +9,12 @@ function openForSelection(options = {}) {
 
 Hooks.once("init", () => {
   game.settings.register(MODULE_ID, "lastOptions", {
+    scope: "client",
+    config: false,
+    type: Object,
+    default: {}
+  });
+  game.settings.register(MODULE_ID, "lastDamage", {
     scope: "client",
     config: false,
     type: Object,
@@ -37,6 +44,10 @@ Hooks.once("ready", () => {
     open: openForSelection,
     /** Roll without the dialog, e.g. from a macro: `api.roll({ type: "save", ability: "dex", dc: 15 })`. */
     roll: (options, tokens) => massRoll(collectTargets(tokens ?? canvas.tokens.controlled), options),
+    /** Roll damage and apply it to a summary message's results: `api.applyDamage(message, { formula: "8d6",
+     *  type: "fire", onSave: "half" })`. */
+    applyDamage: applyDamageToSummary,
+    undoDamage,
     collectTargets, massRoll, rollOne, summarize, postSummary,
     MassRollDialog
   };
@@ -94,6 +105,7 @@ Hooks.on("getSceneControlButtons", controls => {
 
 Hooks.on("renderChatMessageHTML", (message, html) => {
   if ( !message.getFlag(MODULE_ID, "summary") ) return;
+  addDamageControls(message, html);
   for ( const button of html.querySelectorAll("[data-mass-roller-select]") ) {
     button.addEventListener("click", event => {
       event.preventDefault();

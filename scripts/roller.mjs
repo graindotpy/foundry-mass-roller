@@ -325,7 +325,7 @@ export async function postSummary(results, summary, options) {
     flags: {
       [MODULE_ID]: {
         summary: true,
-        results: rows.map(({ tokenUuid, actorUuid, success, total }) => ({ tokenUuid, actorUuid, success, total }))
+        results: rows.map(({ tokenUuid, actorUuid, success, total, name }) => ({ tokenUuid, actorUuid, success, total, name }))
       }
     }
   };
