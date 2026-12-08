@@ -1,0 +1,70 @@
+{
+  "MASSROLLER": {
+    "Name": "Mass Roller",
+    "Roll": "Roll",
+    "RollLegend": "Roll",
+    "TargetsLegend": "Rolling for {count}",
+    "UseSelection": "Use current selection",
+    "Include": "Include",
+    "Exclude": "Leave out",
+    "DefaultAbility": "Default",
+    "NoDC": "No DC",
+    "BonusPlaceholder": "e.g. 1d4 or 2",
+    "HudTooltip": "Mass roll for {count} selected",
+    "ControlTitle": "Mass roll for selected tokens",
+    "DCLabel": "DC {dc}",
+    "Passed": "{count} passed",
+    "Failed": "{count} failed",
+    "Skipped": "{count} not rolled",
+    "Pass": "Pass",
+    "Fail": "Fail",
+    "NotRolled": "Not rolled",
+    "Nat20": "Natural 20",
+    "Nat1": "Natural 1",
+    "SelectPassed": "Select passed",
+    "SelectFailed": "Select failed",
+    "Field": {
+      "Type": "Roll",
+      "Ability": "Ability",
+      "Skill": "Skill",
+      "Tool": "Tool",
+      "DC": "DC",
+      "Advantage": "Advantage",
+      "Bonus": "Situational bonus",
+      "RollMode": "Roll mode",
+      "Prompt": "Show roll dialog for each",
+      "IndividualCards": "Also post each roll card"
+    },
+    "Type": {
+      "save": "Saving throw",
+      "check": "Ability check",
+      "skill": "Skill check",
+      "tool": "Tool check",
+      "concentration": "Concentration save"
+    },
+    "Advantage": {
+      "normal": "Normal",
+      "advantage": "Advantage",
+      "disadvantage": "Disadvantage"
+    },
+    "Title": {
+      "Save": "{ability} Saving Throw",
+      "Check": "{ability} Check",
+      "Skill": "{skill} Check",
+      "SkillAbility": "{skill} ({ability}) Check",
+      "Tool": "{tool} Check",
+      "ToolAbility": "{tool} ({ability}) Check",
+      "Concentration": "Concentration Saving Throw"
+    },
+    "Keybinding": {
+      "Open": "Open Mass Roller",
+      "OpenHint": "Opens the mass roll dialog for the selected tokens."
+    },
+    "Warn": {
+      "NoTokens": "Mass Roller: select one or more tokens you own first.",
+      "NoneToSelect": "Mass Roller: none of those tokens are on this scene.",
+      "BadBonus": "Mass Roller: \"{bonus}\" is not a valid roll formula.",
+      "System": "Mass Roller only works with the dnd5e system."
+    }
+  }
+}
