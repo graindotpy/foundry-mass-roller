@@ -82,7 +82,8 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   const page = await ctx.newPage();
   const errors = [];
-  page.on("pageerror", e => errors.push(String(e)));
+  let phase = "login";
+  page.on("pageerror", e => errors.push(`[${phase}] ${e.stack ?? e}`));
   page.on("console", m => { if ( (m.type() === "error") && /mass-roller/i.test(m.text()) ) errors.push(m.text()); });
 
   const login = async () => {
@@ -139,6 +140,7 @@ try {
     && canvas.tokens.placeables.length === 4, null, { timeout: 30000 });
   await page.waitForTimeout(500);
 
+  phase = "A";
   // A. Right-click flow: select three tokens, right-click one, click the HUD button, roll a DC 13 Dex save.
   await page.evaluate(() => {
     canvas.tokens.releaseAll();
@@ -201,6 +203,7 @@ try {
   await page.locator(cardSel).screenshot({ path: join(SHOTS, "3-summary-card.png") }).catch(e => console.log("card screenshot:", e.message));
   await page.screenshot({ path: join(SHOTS, "3b-screen.png") });
 
+  phase = "B";
   // B. "Select failed" selects exactly the failures: DC 30 so every save fails.
   const hardId = await page.evaluate(async () => {
     canvas.tokens.releaseAll();
@@ -224,6 +227,7 @@ try {
   check("Select passed with no passes clears the selection",
     await page.evaluate(() => canvas.tokens.controlled.length === 0));
 
+  phase = "C";
   // C. Skill with advantage and no DC, via the API, with individual cards.
   const skill = await page.evaluate(async () => {
     const tokens = canvas.tokens.placeables;
@@ -245,6 +249,7 @@ try {
   check("individual cards + summary", skill.cards === 5, `got ${skill.cards}`);
   check("GM roll mode whispers the summary", skill.summaryWhisper);
 
+  phase = "D";
   // D. Concentration defaults to DC 10; a situational bonus is added.
   const conc = await page.evaluate(async () => {
     const { results } = await game.modules.get("mass-roller").api.roll(
@@ -255,6 +260,7 @@ try {
   check("concentration: DC 10 and bonus", conc.every(r => r.target === 10 && /\+ 2\b/.test(r.formula)
     && r.success === (r.total >= 10)), JSON.stringify(conc));
 
+  phase = "E";
   // E. Tool check and ability check, through the dialog with the remembered options.
   await page.evaluate(() => { canvas.tokens.releaseAll(); canvas.tokens.placeables[0].control(); });
   await page.keyboard.press("Shift+R");
@@ -272,6 +278,7 @@ try {
   const tool = await page.evaluate(n => game.messages.contents.slice(n).find(m => m.getFlag("mass-roller", "summary")).content, n2);
   check("tool check summary titled with the tool", /Thieves/.test(tool));
 
+  phase = "F";
   // F. Bad bonus keeps the dialog open.
   await page.keyboard.press("Shift+R");
   await page.waitForSelector("#mass-roller-dialog", { state: "visible", timeout: 5000 });
@@ -282,7 +289,7 @@ try {
   await page.fill("#mass-roller-dialog [name=bonus]", "");
   await page.evaluate(() => foundry.applications.instances.get("mass-roller-dialog")?.close());
 
-  check("no page errors", errors.length === 0, errors.join(" | "));
+  check("no page errors", errors.length === 0, errors.join("\n"));
 
   // Clean up the fixture.
   await page.evaluate(async () => {
