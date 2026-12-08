@@ -1,3 +1,8 @@
+---
+category: Running combat
+audience: GM and players
+---
+
 # Mass Roller
 
 Ask a whole group for the same roll in one go, such as "everyone in the fireball make a Dexterity save", and see who passed and who failed on a single chat card. You can then apply the damage to all of them with one click.
