@@ -19,6 +19,24 @@ export function damageMultiplier(success, onSave) {
   return 1;
 }
 
+/** Pending damage work per summary message, so applications and undos on one card run one at a time. */
+const queues = new Map();
+
+/**
+ * Run `fn` after every earlier damage operation on the same message has finished.
+ * @param {string} messageId
+ * @param {() => Promise<*>} fn
+ * @returns {Promise<*>}
+ */
+export function serialize(messageId, fn) {
+  const prev = queues.get(messageId) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  const tail = next.catch(() => {});
+  queues.set(messageId, tail);
+  tail.then(() => { if ( queues.get(messageId) === tail ) queues.delete(messageId); });
+  return next;
+}
+
 /** Current HP and temp HP of an actor. */
 function hpOf(actor) {
   const hp = actor?.system?.attributes?.hp;
@@ -40,7 +58,11 @@ function actorFor(result) {
  * @param {string} [options.onSave]     A key of ON_SAVE.
  * @returns {Promise<object|null>}      The application record stored on the message, or null if nothing happened.
  */
-export async function applyDamageToSummary(message, { formula, type, onSave = "half" }) {
+export function applyDamageToSummary(message, options) {
+  return serialize(message.id, () => _applyDamage(message, options));
+}
+
+async function _applyDamage(message, { formula, type, onSave = "half" }) {
   formula = String(formula ?? "").trim();
   if ( !formula || !Roll.validate(formula) ) {
     ui.notifications.error(game.i18n.format("MASSROLLER.Damage.BadFormula", { formula }));
@@ -98,7 +120,11 @@ export async function applyDamageToSummary(message, { formula, type, onSave = "h
  * @param {ChatMessage} message
  * @param {string} id  The record's id.
  */
-export async function undoDamage(message, id) {
+export function undoDamage(message, id) {
+  return serialize(message.id, () => _undoDamage(message, id));
+}
+
+async function _undoDamage(message, id) {
   const history = foundry.utils.deepClone(message.getFlag(MODULE_ID, "damage") ?? []);
   const record = history.find(h => h.id === id);
   if ( !record || record.undone ) return;
