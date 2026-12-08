@@ -40,7 +40,8 @@ export function serialize(messageId, fn) {
 /** Current HP and temp HP of an actor. */
 function hpOf(actor) {
   const hp = actor?.system?.attributes?.hp;
-  return { value: hp?.value ?? 0, temp: hp?.temp ?? 0 };
+  const source = actor?.system?._source?.attributes?.hp;
+  return { value: hp?.value ?? 0, temp: hp?.temp ?? 0, tempmax: source?.tempmax ?? 0 };
 }
 
 /** The actor for one stored result: the token's actor (unlinked tokens have their own), else the actor. */
@@ -101,7 +102,8 @@ async function _applyDamage(message, { formula, type, onSave = "half" }) {
       tokenUuid: r.tokenUuid, actorUuid: r.actorUuid, success: r.success, multiplier,
       name: r.name ?? actor.name,
       lostValue: before.value - after.value,
-      lostTemp: before.temp - after.temp
+      lostTemp: before.temp - after.temp,
+      lostTempMax: before.tempmax - after.tempmax // some damage also lowers max HP
     });
   }
 
@@ -131,9 +133,14 @@ async function _undoDamage(message, id) {
   for ( const a of record.applied ) {
     const actor = actorFor(a);
     const hp = actor?.system?.attributes?.hp;
-    if ( !hp || (!a.lostValue && !a.lostTemp) ) continue;
+    const lostTempMax = a.lostTempMax ?? 0;
+    if ( !hp || (!a.lostValue && !a.lostTemp && !lostTempMax) ) continue;
+    // Clamp to the effective maximum (max + tempmax), including any max HP this damage took away.
+    const sourceTempMax = actor.system._source.attributes.hp.tempmax ?? 0;
+    const effectiveMax = (hp.effectiveMax ?? ((hp.max ?? Infinity) + (hp.tempmax ?? 0))) + lostTempMax;
     await actor.update({
-      "system.attributes.hp.value": Math.clamp(hp.value + a.lostValue, 0, hp.max ?? Infinity),
+      "system.attributes.hp.tempmax": sourceTempMax + lostTempMax,
+      "system.attributes.hp.value": Math.clamp(hp.value + a.lostValue, 0, Math.max(effectiveMax, 0)),
       "system.attributes.hp.temp": Math.max(0, hp.temp + a.lostTemp)
     });
   }

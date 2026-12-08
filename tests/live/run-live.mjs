@@ -216,6 +216,9 @@ try {
       await t.actor.update({ "system.attributes.hp.max": 40, "system.attributes.hp.value": 40, "system.attributes.hp.temp": 0 });
     }
     await canvas.tokens.placeables.find(t => t.name === "Fighter").actor.update({ "system.traits.dr.value": ["fire"] });
+    // The Rogue has +10 max HP (tempmax): Undo must restore them to 50, above their base max.
+    await canvas.tokens.placeables.find(t => t.name === "Rogue").actor.update({
+      "system.attributes.hp.tempmax": 10, "system.attributes.hp.value": 50 });
   });
   const hpNow = () => page.evaluate(() => Object.fromEntries(canvas.tokens.placeables.map(t => [t.document.uuid, t.actor.system.attributes.hp.value])));
   const rollFor = dc => page.evaluate(async ({ dc, names }) => {
