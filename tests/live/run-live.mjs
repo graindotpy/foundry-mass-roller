@@ -113,6 +113,7 @@ try {
   console.log("versions", versions);
   check("module active with API", versions.active && versions.api);
 
+  phase = "fixture";
   // Fixture: a scene with three actors (two linked PCs, one unlinked NPC placed twice).
   await page.evaluate(async () => {
     for ( const s of game.scenes.filter(s => s.name === "Mass Roller Test") ) await s.delete();
@@ -127,8 +128,12 @@ try {
     const rogue = await mk("MR Rogue", "character", { str: 8, dex: 20, con: 12 });
     const goblin = await mk("MR Goblin", "npc", { str: 8, dex: 14, con: 10 });
     const scene = await Scene.create({ name: "Mass Roller Test", width: 2000, height: 1400, grid: { size: 100 } });
+    // Activating redraws the canvas for everyone; wait for that draw to finish before adding tokens,
+    // or Foundry draws token rulers against a half-built grid layer.
+    const drawn = new Promise(r => Hooks.on("canvasReady", c => { if ( c.scene?.id === scene.id ) r(); }));
     await scene.activate();
-    await scene.view();
+    if ( canvas.scene?.id !== scene.id ) await scene.view();
+    await Promise.race([drawn, new Promise(r => setTimeout(r, 15000))]);
     const t = (actor, x, y, name) => ({ ...actor.prototypeToken.toObject(), actorId: actor.id, x, y, name,
       actorLink: actor.type === "character" });
     await scene.createEmbeddedDocuments("Token", [
