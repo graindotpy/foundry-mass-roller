@@ -201,14 +201,28 @@ try {
   await page.locator(cardSel).screenshot({ path: join(SHOTS, "3-summary-card.png") }).catch(e => console.log("card screenshot:", e.message));
   await page.screenshot({ path: join(SHOTS, "3b-screen.png") });
 
-  // B. "Select failed" selects exactly the failures.
-  await page.locator(`${cardSel} [data-mass-roller-select=fail]`).click({ timeout: 5000 })
-    .catch(() => page.$eval(`${cardSel} [data-mass-roller-select=fail]`, el => el.click()));
+  // B. "Select failed" selects exactly the failures: DC 30 so every save fails.
+  const hardId = await page.evaluate(async () => {
+    canvas.tokens.releaseAll();
+    const tokens = canvas.tokens.placeables.filter(t => t.name !== "Goblin 2");
+    const { message } = await game.modules.get("mass-roller").api.roll(
+      { type: "save", ability: "str", dc: 30, rollMode: "publicroll" }, tokens);
+    return message.id;
+  });
+  const hardSel = `#chat .chat-message[data-message-id="${hardId}"]`;
+  await page.evaluate(async () => { await ui.chat.scrollBottom?.(); });
+  await page.waitForTimeout(500);
+  const hard = await page.evaluate(id => game.messages.get(id).getFlag("mass-roller", "results"), hardId);
+  await page.locator(`${hardSel} [data-mass-roller-select=fail]`).click({ timeout: 5000 });
   await page.waitForTimeout(300);
   const selected = await page.evaluate(() => canvas.tokens.controlled.map(t => t.document.uuid).sort());
-  const failedUuids = save.res.filter(r => r.success === false).map(r => r.tokenUuid).sort();
-  check("Select failed selects the failures", JSON.stringify(selected) === JSON.stringify(failedUuids),
-    `${selected.length} selected`);
+  const failedUuids = hard.filter(r => r.success === false).map(r => r.tokenUuid).sort();
+  check("Select failed selects the failures", (failedUuids.length === 3)
+    && (JSON.stringify(selected) === JSON.stringify(failedUuids)), `${selected.length} of ${failedUuids.length} selected`);
+  await page.locator(`${hardSel} [data-mass-roller-select=pass]`).click({ timeout: 5000 });
+  await page.waitForTimeout(300);
+  check("Select passed with no passes clears the selection",
+    await page.evaluate(() => canvas.tokens.controlled.length === 0));
 
   // C. Skill with advantage and no DC, via the API, with individual cards.
   const skill = await page.evaluate(async () => {

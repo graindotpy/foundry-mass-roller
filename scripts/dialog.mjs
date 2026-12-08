@@ -168,12 +168,12 @@ export class MassRollDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     const o = MassRollDialog.toOptions(formData.object);
     const bonus = o.bonus.trim();
     if ( bonus && !Roll.validate(bonus) ) {
-      // A thrown error is shown as a notification and keeps the dialog open.
-      throw new Error(game.i18n.format("MASSROLLER.Warn.BadBonus", { bonus }));
+      ui.notifications.error(game.i18n.format("MASSROLLER.Warn.BadBonus", { bonus }));
+      return; // keep the dialog open to fix it
     }
     await game.settings.set(MODULE_ID, "lastOptions", o);
     const targets = this.targets.filter((t, i) => !this.excluded.has(i));
-    if ( !targets.length ) throw new Error(game.i18n.localize("MASSROLLER.Warn.NoTokens"));
+    if ( !targets.length ) return ui.notifications.warn("MASSROLLER.Warn.NoTokens", { localize: true });
     // Close before rolling so a second click can't roll twice.
     await this.close({ submitted: true });
     const usesOverride = ["skill", "tool", "concentration"].includes(o.type);

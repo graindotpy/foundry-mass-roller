@@ -24,7 +24,7 @@
     "SelectPassed": "Select passed",
     "SelectFailed": "Select failed",
     "Field": {
-      "Type": "Roll",
+      "Type": "Type",
       "Ability": "Ability",
       "Skill": "Skill",
       "Tool": "Tool",
@@ -62,7 +62,7 @@
     },
     "Warn": {
       "NoTokens": "Mass Roller: select one or more tokens you own first.",
-      "NoneToSelect": "Mass Roller: none of those tokens are on this scene.",
+      "NoneToSelect": "Mass Roller: no tokens on this scene to select.",
       "BadBonus": "Mass Roller: \"{bonus}\" is not a valid roll formula.",
       "System": "Mass Roller only works with the dnd5e system."
     }
