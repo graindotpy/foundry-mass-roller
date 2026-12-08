@@ -50,3 +50,17 @@
 .mass-roller-summary .verdict.fail { color: #c62828; }
 .mass-roller-summary .actions { display: flex; gap: 0.25rem; margin-top: 0.4rem; }
 .mass-roller-summary .actions button { flex: 1; font-size: 12px; line-height: 22px; height: 24px; min-height: 24px; }
+
+/* Damage box (GM only) */
+.mass-roller-damage { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid rgba(0, 0, 0, 0.15); display: flex; flex-direction: column; gap: 0.25rem; }
+.mass-roller-damage .damage-inputs { display: flex; gap: 0.25rem; align-items: center; }
+.mass-roller-damage .damage-inputs input { flex: 1 1 40%; min-width: 0; height: 24px; }
+.mass-roller-damage .damage-inputs select { flex: 1 1 40%; min-width: 0; height: 24px; }
+.mass-roller-damage .damage-inputs .all-full { flex: 1; font-size: 11px; opacity: 0.8; }
+.mass-roller-damage .damage-inputs button { flex: 1 1 40%; font-size: 12px; line-height: 22px; height: 24px; min-height: 24px; }
+.mass-roller-damage .damage-record { display: flex; gap: 0.25rem; align-items: center; font-size: 12px; }
+.mass-roller-damage .damage-record .what { flex: 1; }
+.mass-roller-damage .damage-record .formula { opacity: 0.7; }
+.mass-roller-damage .damage-record.undone .what { text-decoration: line-through; opacity: 0.6; }
+.mass-roller-damage .damage-record .undo { flex: 0 0 auto; width: auto; font-size: 11px; line-height: 20px; height: 22px; min-height: 22px; padding: 0 6px; }
+.mass-roller-damage .damage-record .undone-tag { font-size: 11px; opacity: 0.7; }

@@ -75,3 +75,13 @@ test("combineRollModes", () => {
   assert.equal(combineRollModes(["selfroll", "blindroll"], false), null);
   assert.equal(combineRollModes(["nonsense"], false), "publicroll");
 });
+
+test("damageMultiplier", async () => {
+  const { damageMultiplier } = await import("../scripts/damage.mjs");
+  assert.equal(damageMultiplier(false, "half"), 1);
+  assert.equal(damageMultiplier(true, "half"), 0.5);
+  assert.equal(damageMultiplier(true, "none"), 0);
+  assert.equal(damageMultiplier(true, "full"), 1);
+  assert.equal(damageMultiplier(true, "bogus"), 0.5);
+  assert.equal(damageMultiplier(null, "none"), 1);
+});

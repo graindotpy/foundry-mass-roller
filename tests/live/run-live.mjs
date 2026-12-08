@@ -208,6 +208,57 @@ try {
   await page.locator(cardSel).screenshot({ path: join(SHOTS, "3-summary-card.png") }).catch(e => console.log("card screenshot:", e.message));
   await page.screenshot({ path: join(SHOTS, "3b-screen.png") });
 
+  // H. Damage box on the summary: 10 fire, half on save; the Fighter resists fire.
+  phase = "H";
+  await page.evaluate(async () => {
+    for ( const t of canvas.tokens.placeables ) {
+      await t.actor.update({ "system.attributes.hp.max": 40, "system.attributes.hp.value": 40, "system.attributes.hp.temp": 0 });
+    }
+    await canvas.tokens.placeables.find(t => t.name === "Fighter").actor.update({ "system.traits.dr.value": ["fire"] });
+  });
+  const hpBefore = await page.evaluate(() => Object.fromEntries(canvas.tokens.placeables.map(t => [t.document.uuid, t.actor.system.attributes.hp.value])));
+  await page.evaluate(async () => { await ui.chat.scrollBottom?.(); });
+  const box = `${cardSel} .mass-roller-damage`;
+  const boxShown = await page.locator(box).isVisible().catch(() => false);
+  check("GM sees the damage box on the summary", boxShown);
+  await page.locator(`${box} [name=formula]`).fill("10");
+  await page.locator(`${box} [name=type]`).selectOption("fire");
+  await page.locator(`${box} [name=onSave]`).selectOption("half");
+  const nBefore = await page.evaluate(() => game.messages.size);
+  await page.locator(`${box} [data-mass-roller-damage=apply]`).click();
+  await page.waitForFunction(id => (game.messages.get(id).getFlag("mass-roller", "damage") ?? []).length === 1, summaryId, { timeout: 15000 });
+  const dmg = await page.evaluate(({ id, n }) => {
+    const rec = game.messages.get(id).getFlag("mass-roller", "damage")[0];
+    const hp = Object.fromEntries(canvas.tokens.placeables.map(t => [t.document.uuid, t.actor.system.attributes.hp.value]));
+    const dmgMsg = game.messages.contents.slice(n).find(m => m.getFlag("mass-roller", "damageFor") === id);
+    return { rec, hp, dmgMsgTotal: dmgMsg?.rolls[0]?.total, resist: canvas.tokens.placeables.find(t => t.name === "Fighter").document.uuid };
+  }, { id: summaryId, n: nBefore });
+  const expectLoss = r => {
+    let v = Math.trunc(10 * (r.success ? 0.5 : 1));
+    if ( r.tokenUuid === dmg.resist ) v = Math.trunc(v / 2);
+    return v;
+  };
+  check("damage roll posted", dmg.dmgMsgTotal === 10, JSON.stringify(dmg.dmgMsgTotal));
+  check("full on fail, half on save, resistance respected", save.res.every(r =>
+    (hpBefore[r.tokenUuid] - dmg.hp[r.tokenUuid]) === expectLoss(r)),
+    JSON.stringify(save.res.map(r => ({ s: r.success, lost: hpBefore[r.tokenUuid] - dmg.hp[r.tokenUuid], want: expectLoss(r) }))));
+  check("Goblin 2 (not in the roll) untouched", await page.evaluate(b => {
+    const t = canvas.tokens.placeables.find(t => t.name === "Goblin 2");
+    return t.actor.system.attributes.hp.value === b[t.document.uuid];
+  }, hpBefore));
+  await page.waitForTimeout(500);
+  await page.locator(cardSel).screenshot({ path: join(SHOTS, "4-damage-applied.png") }).catch(() => {});
+  await page.locator(`${cardSel} [data-mass-roller-undo]`).click();
+  await page.waitForFunction(id => game.messages.get(id).getFlag("mass-roller", "damage")[0].undone === true, summaryId, { timeout: 10000 });
+  const restored = await page.evaluate(b => canvas.tokens.placeables.every(t => t.actor.system.attributes.hp.value === b[t.document.uuid]), hpBefore);
+  check("Undo restores HP", restored);
+  const noneRec = await page.evaluate(async id => {
+    const rec = await game.modules.get("mass-roller").api.applyDamage(game.messages.get(id), { formula: "6", type: "cold", onSave: "none" });
+    return rec.applied.map(a => ({ s: a.success, lost: a.lostValue + a.lostTemp }));
+  }, summaryId);
+  check("none on save: passes take 0, fails take 6", noneRec.every(a => a.lost === (a.s ? 0 : 6)), JSON.stringify(noneRec));
+  check("players never get the damage box in content", !save.html.includes("mass-roller-damage"));
+
   phase = "B";
   // B. "Select failed" selects exactly the failures: DC 30 so every save fails.
   const hardId = await page.evaluate(async () => {

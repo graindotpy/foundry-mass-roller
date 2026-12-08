@@ -24,6 +24,15 @@ The chat card lists each token with its total and **Pass** or **Fail**, the coun
 buttons, **Select passed** and **Select failed**, which select those tokens on the canvas (handy for applying
 damage to everyone who failed). Click a row to pan to that token.
 
+### Damage
+
+GMs also get a damage box on the summary card. Type a formula (`8d6`, or a number someone else rolled), pick
+the damage type and what a successful save does (half, none or full), and click **Roll & apply**. The damage is
+rolled once, posted to chat with the same visibility as the summary, and applied to every token on the card:
+full on a failed save, the chosen share on a success. Resistances, immunities, vulnerabilities and temp HP all
+count (it uses dnd5e's own damage application). Without a DC everyone takes full damage. Each application is
+listed on the card with what everyone lost and an **Undo** button that gives that HP back.
+
 Advantage set to *Normal* leaves each actor's own advantage or disadvantage (from effects or flags) alone.
 Choosing *Advantage* combines with them the way dnd5e does, so advantage plus disadvantage is a normal roll.
 
@@ -46,6 +55,10 @@ api.roll({ type: "skill", skill: "prc", advantage: "advantage" }, canvas.tokens.
 Options: `type` (`save`, `check`, `skill`, `tool`, `concentration`), `ability`, `skill`, `tool`, `dc`,
 `advantage` (`normal`, `advantage`, `disadvantage`), `bonus`, `rollMode`, `prompt`, `individualCards`.
 `api.roll` returns `{ results, summary, message }`.
+
+```js
+api.applyDamage(message, { formula: "8d6", type: "fire", onSave: "half" }); // onSave: half | none | full
+```
 
 ## Install
 
