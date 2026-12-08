@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDC, buildRollCall, collectTargets, summarize } from "../scripts/roller.mjs";
+import { parseDC, buildRollCall, collectTargets, summarize, mostPrivateRollMode } from "../scripts/roller.mjs";
 
 test("parseDC", () => {
   assert.equal(parseDC(""), null);
@@ -64,4 +64,12 @@ test("summarize", () => {
     { roll: null, success: null }, { roll: {}, success: null }
   ]);
   assert.deepEqual(s, { total: 5, rolled: 4, passed: 1, failed: 2, skipped: 1 });
+});
+
+test("mostPrivateRollMode", () => {
+  assert.equal(mostPrivateRollMode(["publicroll", undefined, null]), "publicroll");
+  assert.equal(mostPrivateRollMode(["publicroll", "gmroll", "publicroll"]), "gmroll");
+  assert.equal(mostPrivateRollMode(["gmroll", "blindroll"]), "blindroll");
+  assert.equal(mostPrivateRollMode(["selfroll", "blindroll"]), "selfroll");
+  assert.equal(mostPrivateRollMode(["nonsense"]), "publicroll");
 });

@@ -145,6 +145,22 @@ export function summarize(results) {
   return out;
 }
 
+/** Roll modes from least to most private. */
+const ROLL_MODE_PRIVACY = ["publicroll", "gmroll", "blindroll", "selfroll"];
+
+/**
+ * The most private of several roll modes.
+ * @param {Array<string|null|undefined>} modes
+ * @returns {string}
+ */
+export function mostPrivateRollMode(modes) {
+  let best = "publicroll";
+  for ( const m of modes ) {
+    if ( ROLL_MODE_PRIVACY.indexOf(m) > ROLL_MODE_PRIVACY.indexOf(best) ) best = m;
+  }
+  return best;
+}
+
 /**
  * Roll for one target.
  * @param {MassRollTarget} target
@@ -159,13 +175,24 @@ export async function rollOne(target, options) {
     if ( (method === "rollConcentration") && !target.actor.system?.attributes?.concentration ) {
       throw new Error(`${target.actor.name} can't make a concentration save`);
     }
-    const rolls = await target.actor[method](config, dialog, message);
+    // The roll mode can be changed in dnd5e's per-roll dialog. Only saves and checks copy it back onto our
+    // message config, so read it from the roll process for every roll type.
+    let rollMode = options.rollMode ?? null;
+    const hookId = Hooks.on("dnd5e.postRollConfiguration", (rolls, cfg, dlg, msg) => {
+      if ( (cfg.subject === target.actor) && msg?.rollMode ) rollMode = msg.rollMode;
+    });
+    let rolls;
+    try {
+      rolls = await target.actor[method](config, dialog, message);
+    } finally {
+      Hooks.off("dnd5e.postRollConfiguration", hookId);
+    }
     const roll = Array.isArray(rolls) ? (rolls[0] ?? null) : (rolls ?? null);
     if ( !roll ) return { target, roll: null, success: null };
     // Concentration saves default to DC 10 in dnd5e, so read the DC back from the roll rather than the input.
     const target_ = roll.options?.target ?? dc;
     const success = Number.isFinite(target_) ? (roll.total >= target_) : null;
-    return { target, roll, success, dc: Number.isFinite(target_) ? target_ : null };
+    return { target, roll, success, dc: Number.isFinite(target_) ? target_ : null, rollMode };
   } catch ( err ) {
     console.error(`${MODULE_ID} |`, err);
     return { target, roll: null, success: null, error: err.message };
@@ -291,7 +318,10 @@ export async function postSummary(results, summary, options) {
       }
     }
   };
-  const rollMode = options.rollMode ?? game.settings.get("core", "rollMode");
+  // The summary is as private as the most private roll in it (a roll made blind in its own dialog stays blind).
+  const rollMode = mostPrivateRollMode([
+    options.rollMode ?? game.settings.get("core", "rollMode"), ...results.map(r => r.rollMode)
+  ]);
   ChatMessage.applyRollMode(data, rollMode);
   return ChatMessage.implementation.create(data);
 }

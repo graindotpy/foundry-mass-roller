@@ -294,6 +294,19 @@ try {
   await page.fill("#mass-roller-dialog [name=bonus]", "");
   await page.evaluate(() => foundry.applications.instances.get("mass-roller-dialog")?.close());
 
+  // G. A roll mode changed in dnd5e's per-actor dialog makes the summary at least as private.
+  phase = "G";
+  const gPromise = page.evaluate(async () => {
+    const { message } = await game.modules.get("mass-roller").api.roll(
+      { type: "skill", skill: "prc", prompt: true, rollMode: "publicroll" }, canvas.tokens.placeables.slice(0, 1));
+    return { blind: message.blind, whisper: message.whisper.length };
+  });
+  await page.waitForSelector(".roll-configuration [name=rollMode]", { state: "visible", timeout: 10000 });
+  await page.selectOption(".roll-configuration [name=rollMode]", "blindroll");
+  await page.locator(".roll-configuration button", { hasText: /normal/i }).first().click();
+  const g = await gPromise;
+  check("blind roll chosen in the actor's dialog makes the summary blind", g.blind === true, JSON.stringify(g));
+
   check("no page errors", errors.length === 0, errors.join("\n"));
 
   // Clean up the fixture.
