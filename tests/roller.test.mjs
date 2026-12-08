@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDC, buildRollCall, collectTargets, summarize, mostPrivateRollMode } from "../scripts/roller.mjs";
+import { parseDC, buildRollCall, collectTargets, summarize, combineRollModes } from "../scripts/roller.mjs";
 
 test("parseDC", () => {
   assert.equal(parseDC(""), null);
@@ -66,10 +66,12 @@ test("summarize", () => {
   assert.deepEqual(s, { total: 5, rolled: 4, passed: 1, failed: 2, skipped: 1 });
 });
 
-test("mostPrivateRollMode", () => {
-  assert.equal(mostPrivateRollMode(["publicroll", undefined, null]), "publicroll");
-  assert.equal(mostPrivateRollMode(["publicroll", "gmroll", "publicroll"]), "gmroll");
-  assert.equal(mostPrivateRollMode(["gmroll", "blindroll"]), "blindroll");
-  assert.equal(mostPrivateRollMode(["selfroll", "blindroll"]), "selfroll");
-  assert.equal(mostPrivateRollMode(["nonsense"]), "publicroll");
+test("combineRollModes", () => {
+  assert.equal(combineRollModes(["publicroll", undefined, null], false), "publicroll");
+  assert.equal(combineRollModes(["publicroll", "gmroll"], false), "gmroll");
+  assert.equal(combineRollModes(["gmroll", "blindroll"], false), "blindroll");
+  assert.equal(combineRollModes(["gmroll", "selfroll"], false), "selfroll");
+  assert.equal(combineRollModes(["selfroll", "blindroll"], true), "selfroll");
+  assert.equal(combineRollModes(["selfroll", "blindroll"], false), null);
+  assert.equal(combineRollModes(["nonsense"], false), "publicroll");
 });

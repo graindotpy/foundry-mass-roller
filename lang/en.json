@@ -64,7 +64,8 @@
       "NoTokens": "Mass Roller: select one or more tokens you own first.",
       "NoneToSelect": "Mass Roller: no tokens on this scene to select.",
       "BadBonus": "Mass Roller: \"{bonus}\" is not a valid roll formula.",
-      "System": "Mass Roller only works with the dnd5e system."
+      "System": "Mass Roller only works with the dnd5e system.",
+      "NoSummary": "Mass Roller: no summary posted, because some rolls were blind and others self-only, so nobody could see them all."
     }
   }
 }

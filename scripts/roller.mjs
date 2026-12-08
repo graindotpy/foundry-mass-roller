@@ -145,20 +145,20 @@ export function summarize(results) {
   return out;
 }
 
-/** Roll modes from least to most private. */
-const ROLL_MODE_PRIVACY = ["publicroll", "gmroll", "blindroll", "selfroll"];
-
 /**
- * The most private of several roll modes.
+ * Combine several roll modes into one for the summary message, so that nobody can read the summary who couldn't
+ * read every roll in it. Foundry's rules for roll messages: gmroll is readable by GMs and the author, blindroll
+ * by GMs only, selfroll by the author only.
+ * Blind and self together leave only a GM author: for anyone else nobody may read both, so `rollMode` is null.
  * @param {Array<string|null|undefined>} modes
- * @returns {string}
+ * @param {boolean} isGM  Whether the user posting the summary is a GM.
+ * @returns {string|null}  The roll mode to use, or null when no summary should be posted.
  */
-export function mostPrivateRollMode(modes) {
-  let best = "publicroll";
-  for ( const m of modes ) {
-    if ( ROLL_MODE_PRIVACY.indexOf(m) > ROLL_MODE_PRIVACY.indexOf(best) ) best = m;
-  }
-  return best;
+export function combineRollModes(modes, isGM) {
+  const set = new Set(modes.filter(m => ["publicroll", "gmroll", "blindroll", "selfroll"].includes(m)));
+  if ( set.has("blindroll") && set.has("selfroll") ) return isGM ? "selfroll" : null;
+  for ( const m of ["selfroll", "blindroll", "gmroll"] ) if ( set.has(m) ) return m;
+  return "publicroll";
 }
 
 /**
@@ -266,7 +266,7 @@ export function rollTitle(options) {
  * @param {MassRollResult[]} results
  * @param {object} summary
  * @param {MassRollOptions} options
- * @returns {Promise<ChatMessage>}
+ * @returns {Promise<ChatMessage|null>}
  */
 export async function postSummary(results, summary, options) {
   const dcs = [...new Set(results.map(r => r.dc).filter(d => d != null))];
@@ -303,8 +303,19 @@ export async function postSummary(results, summary, options) {
       rows
     }
   );
-  // With individual cards on, each roll already has its own message (and its own dice animation).
-  const rolls = options.individualCards ? [] : results.map(r => r.roll).filter(Boolean);
+  // The summary is as private as every roll in it (a roll made blind in its own dialog stays blind).
+  const rollMode = combineRollModes([
+    options.rollMode ?? game.settings.get("core", "rollMode"), ...results.map(r => r.rollMode)
+  ], game.user.isGM);
+  if ( !rollMode ) {
+    ui.notifications.warn("MASSROLLER.Warn.NoSummary", { localize: true });
+    return null;
+  }
+  // The rolls ride on the summary so Foundry applies its roll visibility rules to it (a blind non-roll message
+  // would still show its author the results). With individual cards on, each roll already has its own message
+  // and dice animation, so leave them off unless they are needed to keep a player's blind summary hidden.
+  const needRolls = !options.individualCards || ((rollMode === "blindroll") && !game.user.isGM);
+  const rolls = needRolls ? results.map(r => r.roll).filter(Boolean) : [];
   const data = {
     author: game.user.id,
     speaker: { alias: game.i18n.localize("MASSROLLER.Name") },
@@ -318,10 +329,6 @@ export async function postSummary(results, summary, options) {
       }
     }
   };
-  // The summary is as private as the most private roll in it (a roll made blind in its own dialog stays blind).
-  const rollMode = mostPrivateRollMode([
-    options.rollMode ?? game.settings.get("core", "rollMode"), ...results.map(r => r.rollMode)
-  ]);
   ChatMessage.applyRollMode(data, rollMode);
   return ChatMessage.implementation.create(data);
 }
