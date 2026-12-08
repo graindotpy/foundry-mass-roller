@@ -1,0 +1,82 @@
+<div class="mass-roller-body">
+  <fieldset>
+    <legend>{{localize "MASSROLLER.RollLegend"}}</legend>
+    <div class="form-group">
+      <label for="mass-roller-type">{{localize "MASSROLLER.Field.Type"}}</label>
+      <select id="mass-roller-type" name="type">
+        {{selectOptions types selected=o.type valueAttr="value" labelAttr="label"}}
+      </select>
+    </div>
+    <div class="form-group" data-show-for="save check">
+      <label for="mass-roller-ability">{{localize "MASSROLLER.Field.Ability"}}</label>
+      <select id="mass-roller-ability" name="ability">
+        {{selectOptions abilities selected=o.ability valueAttr="value" labelAttr="label"}}
+      </select>
+    </div>
+    <div class="form-group" data-show-for="skill">
+      <label for="mass-roller-skill">{{localize "MASSROLLER.Field.Skill"}}</label>
+      <select id="mass-roller-skill" name="skill">
+        {{selectOptions skills selected=o.skill valueAttr="value" labelAttr="label"}}
+      </select>
+    </div>
+    <div class="form-group" data-show-for="tool">
+      <label for="mass-roller-tool">{{localize "MASSROLLER.Field.Tool"}}</label>
+      <select id="mass-roller-tool" name="tool">
+        {{selectOptions tools selected=o.tool valueAttr="value" labelAttr="label"}}
+      </select>
+    </div>
+    <div class="form-group" data-show-for="skill tool concentration">
+      <label for="mass-roller-ability-override">{{localize "MASSROLLER.Field.Ability"}}</label>
+      <select id="mass-roller-ability-override" name="abilityOverride">
+        <option value="" {{#unless o.abilityOverride}}selected{{/unless}}>{{localize "MASSROLLER.DefaultAbility"}}</option>
+        {{selectOptions abilities selected=o.abilityOverride valueAttr="value" labelAttr="label"}}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="mass-roller-dc">{{localize "MASSROLLER.Field.DC"}}</label>
+      <input id="mass-roller-dc" type="number" name="dc" min="1" step="1" value="{{o.dc}}" autofocus>
+    </div>
+    <div class="form-group">
+      <label for="mass-roller-advantage">{{localize "MASSROLLER.Field.Advantage"}}</label>
+      <select id="mass-roller-advantage" name="advantage">
+        {{selectOptions advModes selected=o.advantage valueAttr="value" labelAttr="label"}}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="mass-roller-bonus">{{localize "MASSROLLER.Field.Bonus"}}</label>
+      <input id="mass-roller-bonus" type="text" name="bonus" value="{{o.bonus}}" placeholder="{{localize "MASSROLLER.BonusPlaceholder"}}">
+    </div>
+    <div class="form-group">
+      <label for="mass-roller-rollmode">{{localize "MASSROLLER.Field.RollMode"}}</label>
+      <select id="mass-roller-rollmode" name="rollMode">
+        {{selectOptions rollModes selected=o.rollMode valueAttr="value" labelAttr="label"}}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="mass-roller-prompt">{{localize "MASSROLLER.Field.Prompt"}}</label>
+      <input id="mass-roller-prompt" type="checkbox" name="prompt" {{checked o.prompt}}>
+    </div>
+    <div class="form-group">
+      <label for="mass-roller-cards">{{localize "MASSROLLER.Field.IndividualCards"}}</label>
+      <input id="mass-roller-cards" type="checkbox" name="individualCards" {{checked o.individualCards}}>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{localize "MASSROLLER.TargetsLegend" count=count}}</legend>
+    <ul class="targets">
+      {{#each targets}}
+      <li class="target {{#unless included}}excluded{{/unless}}" data-index="{{index}}">
+        <img src="{{img}}" alt="">
+        <span class="name">{{name}}</span>
+        <button type="button" class="icon fa-solid {{#if included}}fa-xmark{{else}}fa-plus{{/if}}" data-action="toggleTarget"
+                data-tooltip="{{#if included}}MASSROLLER.Exclude{{else}}MASSROLLER.Include{{/if}}"
+                aria-label="{{#if included}}{{localize "MASSROLLER.Exclude"}}{{else}}{{localize "MASSROLLER.Include"}}{{/if}}"></button>
+      </li>
+      {{/each}}
+    </ul>
+    <button type="button" data-action="useSelection">
+      <i class="fa-solid fa-arrows-rotate"></i> {{localize "MASSROLLER.UseSelection"}}
+    </button>
+  </fieldset>
+</div>

@@ -1,0 +1,38 @@
+<div class="mass-roller-summary">
+  <header>
+    <h3>{{title}}{{#if dc}} <span class="dc">{{localize "MASSROLLER.DCLabel" dc=dc}}</span>{{/if}}</h3>
+    {{#if advantage}}<span class="tag">{{advantage}}</span>{{/if}}
+    {{#if bonus}}<span class="tag">+{{bonus}}</span>{{/if}}
+  </header>
+  {{#if hasDC}}
+  <p class="counts">
+    <span class="pass"><i class="fa-solid fa-check"></i> {{localize "MASSROLLER.Passed" count=summary.passed}}</span>
+    <span class="fail"><i class="fa-solid fa-xmark"></i> {{localize "MASSROLLER.Failed" count=summary.failed}}</span>
+    {{#if summary.skipped}}<span class="skip">{{localize "MASSROLLER.Skipped" count=summary.skipped}}</span>{{/if}}
+  </p>
+  {{/if}}
+  <ol class="results">
+    {{#each rows}}
+    <li class="result {{#if rolled}}{{#if (eq success true)}}pass{{else if (eq success false)}}fail{{/if}}{{else}}skip{{/if}}"
+        data-token-uuid="{{tokenUuid}}" data-actor-uuid="{{actorUuid}}">
+      <img src="{{img}}" alt="">
+      <span class="name">{{name}}</span>
+      {{#if rolled}}
+      <span class="total" data-tooltip="{{formula}}{{#if natural}} (d20: {{natural}}){{/if}}">
+        {{total}}{{#if nat20}} <i class="fa-solid fa-star" data-tooltip="MASSROLLER.Nat20"></i>{{/if}}{{#if nat1}} <i class="fa-solid fa-skull" data-tooltip="MASSROLLER.Nat1"></i>{{/if}}
+      </span>
+      {{#if (eq success true)}}<span class="verdict pass">{{localize "MASSROLLER.Pass"}}</span>{{/if}}
+      {{#if (eq success false)}}<span class="verdict fail">{{localize "MASSROLLER.Fail"}}</span>{{/if}}
+      {{else}}
+      <span class="verdict skip" {{#if error}}data-tooltip="{{error}}"{{/if}}>{{localize "MASSROLLER.NotRolled"}}</span>
+      {{/if}}
+    </li>
+    {{/each}}
+  </ol>
+  {{#if hasDC}}
+  <div class="actions">
+    <button type="button" data-mass-roller-select="pass"><i class="fa-solid fa-check"></i> {{localize "MASSROLLER.SelectPassed"}}</button>
+    <button type="button" data-mass-roller-select="fail"><i class="fa-solid fa-xmark"></i> {{localize "MASSROLLER.SelectFailed"}}</button>
+  </div>
+  {{/if}}
+</div>

@@ -1,0 +1,19 @@
+{
+  "id": "mass-roller",
+  "title": "Mass Roller",
+  "description": "Select several tokens, right-click, and roll a saving throw, ability check, skill or tool check for all of them at once, with an optional DC and a pass/fail summary in chat. For the dnd5e system.",
+  "version": "0.1.0",
+  "authors": [{ "name": "graindotpy" }],
+  "compatibility": { "minimum": "13", "verified": "13.351", "maximum": "13" },
+  "relationships": {
+    "systems": [
+      { "id": "dnd5e", "type": "system", "compatibility": { "minimum": "5.0.0", "verified": "5.3.3" } }
+    ]
+  },
+  "esmodules": ["scripts/main.mjs"],
+  "styles": ["styles/mass-roller.css"],
+  "languages": [{ "lang": "en", "name": "English", "path": "lang/en.json" }],
+  "url": "https://github.com/graindotpy/foundry-mass-roller",
+  "manifest": "https://github.com/graindotpy/foundry-mass-roller/releases/latest/download/module.json",
+  "download": "https://github.com/graindotpy/foundry-mass-roller/releases/latest/download/mass-roller.zip"
+}
