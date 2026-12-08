@@ -208,7 +208,8 @@ try {
   await page.locator(cardSel).screenshot({ path: join(SHOTS, "3-summary-card.png") }).catch(e => console.log("card screenshot:", e.message));
   await page.screenshot({ path: join(SHOTS, "3b-screen.png") });
 
-  // H. Damage box on the summary: 10 fire, half on save; the Fighter resists fire.
+  // H. Damage box on the summary. DC 30 makes every save fail and DC 1 every save pass, so both sides are
+  // tested whatever the dice do. The Fighter resists fire.
   phase = "H";
   await page.evaluate(async () => {
     for ( const t of canvas.tokens.placeables ) {
@@ -216,47 +217,64 @@ try {
     }
     await canvas.tokens.placeables.find(t => t.name === "Fighter").actor.update({ "system.traits.dr.value": ["fire"] });
   });
-  const hpBefore = await page.evaluate(() => Object.fromEntries(canvas.tokens.placeables.map(t => [t.document.uuid, t.actor.system.attributes.hp.value])));
+  const hpNow = () => page.evaluate(() => Object.fromEntries(canvas.tokens.placeables.map(t => [t.document.uuid, t.actor.system.attributes.hp.value])));
+  const rollFor = dc => page.evaluate(async ({ dc, names }) => {
+    const tokens = canvas.tokens.placeables.filter(t => names.includes(t.name));
+    const { message, results } = await game.modules.get("mass-roller").api.roll({ type: "save", ability: "dex", dc, rollMode: "publicroll" }, tokens);
+    return { id: message.id, res: results.map(r => ({ tokenUuid: r.target.token.uuid, success: r.success })) };
+  }, { dc, names: ["Fighter", "Rogue", "Goblin 1"] });
+  const fighterUuid = await page.evaluate(() => canvas.tokens.placeables.find(t => t.name === "Fighter").document.uuid);
+  const expectLoss = (r, amount, share) => {
+    let v = Math.trunc(amount * (r.success ? share : 1));
+    if ( r.tokenUuid === fighterUuid ) v = Math.trunc(v / 2);
+    return v;
+  };
+
+  // Through the card UI: all fail, 10 fire.
+  const fail = await rollFor(30);
+  check("DC 30: every save fails", fail.res.every(r => r.success === false), JSON.stringify(fail.res));
+  const failSel = `#chat .chat-message[data-message-id="${fail.id}"]`;
   await page.evaluate(async () => { await ui.chat.scrollBottom?.(); });
-  const box = `${cardSel} .mass-roller-damage`;
-  const boxShown = await page.locator(box).isVisible().catch(() => false);
-  check("GM sees the damage box on the summary", boxShown);
+  await page.waitForTimeout(500);
+  const box = `${failSel} .mass-roller-damage`;
+  check("GM sees the damage box on the summary", await page.locator(box).isVisible().catch(() => false));
+  const hp0 = await hpNow();
   await page.locator(`${box} [name=formula]`).fill("10");
   await page.locator(`${box} [name=type]`).selectOption("fire");
   await page.locator(`${box} [name=onSave]`).selectOption("half");
   const nBefore = await page.evaluate(() => game.messages.size);
   await page.locator(`${box} [data-mass-roller-damage=apply]`).click();
-  await page.waitForFunction(id => (game.messages.get(id).getFlag("mass-roller", "damage") ?? []).length === 1, summaryId, { timeout: 15000 });
-  const dmg = await page.evaluate(({ id, n }) => {
-    const rec = game.messages.get(id).getFlag("mass-roller", "damage")[0];
-    const hp = Object.fromEntries(canvas.tokens.placeables.map(t => [t.document.uuid, t.actor.system.attributes.hp.value]));
-    const dmgMsg = game.messages.contents.slice(n).find(m => m.getFlag("mass-roller", "damageFor") === id);
-    return { rec, hp, dmgMsgTotal: dmgMsg?.rolls[0]?.total, resist: canvas.tokens.placeables.find(t => t.name === "Fighter").document.uuid };
-  }, { id: summaryId, n: nBefore });
-  const expectLoss = r => {
-    let v = Math.trunc(10 * (r.success ? 0.5 : 1));
-    if ( r.tokenUuid === dmg.resist ) v = Math.trunc(v / 2);
-    return v;
-  };
-  check("damage roll posted", dmg.dmgMsgTotal === 10, JSON.stringify(dmg.dmgMsgTotal));
-  check("full on fail, half on save, resistance respected", save.res.every(r =>
-    (hpBefore[r.tokenUuid] - dmg.hp[r.tokenUuid]) === expectLoss(r)),
-    JSON.stringify(save.res.map(r => ({ s: r.success, lost: hpBefore[r.tokenUuid] - dmg.hp[r.tokenUuid], want: expectLoss(r) }))));
-  check("Goblin 2 (not in the roll) untouched", await page.evaluate(b => {
+  await page.waitForFunction(id => (game.messages.get(id).getFlag("mass-roller", "damage") ?? []).length === 1, fail.id, { timeout: 15000 });
+  const hp1 = await hpNow();
+  const dmgTotal = await page.evaluate(({ id, n }) => game.messages.contents.slice(n)
+    .find(m => m.getFlag("mass-roller", "damageFor") === id)?.rolls[0]?.total, { id: fail.id, n: nBefore });
+  check("damage roll posted", dmgTotal === 10, JSON.stringify(dmgTotal));
+  const lossesFail = fail.res.map(r => ({ lost: hp0[r.tokenUuid] - hp1[r.tokenUuid], want: expectLoss(r, 10, 0.5) }));
+  check("failed saves take full damage (resistance halves the Fighter's)", lossesFail.every(l => l.lost === l.want), JSON.stringify(lossesFail));
+  check("Goblin 2 (not in the roll) untouched", await page.evaluate(({ b, a }) => {
     const t = canvas.tokens.placeables.find(t => t.name === "Goblin 2");
-    return t.actor.system.attributes.hp.value === b[t.document.uuid];
-  }, hpBefore));
+    return a[t.document.uuid] === b[t.document.uuid];
+  }, { b: hp0, a: hp1 }));
   await page.waitForTimeout(500);
-  await page.locator(cardSel).screenshot({ path: join(SHOTS, "4-damage-applied.png") }).catch(() => {});
-  await page.locator(`${cardSel} [data-mass-roller-undo]`).click();
-  await page.waitForFunction(id => game.messages.get(id).getFlag("mass-roller", "damage")[0].undone === true, summaryId, { timeout: 10000 });
-  const restored = await page.evaluate(b => canvas.tokens.placeables.every(t => t.actor.system.attributes.hp.value === b[t.document.uuid]), hpBefore);
-  check("Undo restores HP", restored);
-  const noneRec = await page.evaluate(async id => {
-    const rec = await game.modules.get("mass-roller").api.applyDamage(game.messages.get(id), { formula: "6", type: "cold", onSave: "none" });
-    return rec.applied.map(a => ({ s: a.success, lost: a.lostValue + a.lostTemp }));
-  }, summaryId);
-  check("none on save: passes take 0, fails take 6", noneRec.every(a => a.lost === (a.s ? 0 : 6)), JSON.stringify(noneRec));
+  await page.locator(failSel).screenshot({ path: join(SHOTS, "4-damage-applied.png") }).catch(() => {});
+  await page.locator(`${failSel} [data-mass-roller-undo]`).click();
+  await page.waitForFunction(id => game.messages.get(id).getFlag("mass-roller", "damage")[0].undone === true, fail.id, { timeout: 10000 });
+  const hp2 = await hpNow();
+  check("Undo restores HP", Object.keys(hp0).every(k => hp0[k] === hp2[k]), JSON.stringify({ hp0, hp2 }));
+
+  // Through the API: all pass, half and none.
+  const pass = await rollFor(1);
+  check("DC 1: every save passes", pass.res.every(r => r.success === true), JSON.stringify(pass.res));
+  const half = await page.evaluate(async id => (await game.modules.get("mass-roller").api.applyDamage(
+    game.messages.get(id), { formula: "10", type: "fire", onSave: "half" })).applied, pass.id);
+  const lossesHalf = half.map(a => ({ lost: a.lostValue + a.lostTemp, want: expectLoss(a, 10, 0.5) }));
+  check("passed saves take half (resistance on top for the Fighter)", lossesHalf.every(l => l.lost === l.want), JSON.stringify(lossesHalf));
+  const none = await page.evaluate(async id => (await game.modules.get("mass-roller").api.applyDamage(
+    game.messages.get(id), { formula: "6", type: "cold", onSave: "none" })).applied, pass.id);
+  check("none on save: passes take 0", none.every(a => a.lostValue + a.lostTemp === 0), JSON.stringify(none));
+  const failNone = await page.evaluate(async id => (await game.modules.get("mass-roller").api.applyDamage(
+    game.messages.get(id), { formula: "6", type: "cold", onSave: "none" })).applied, fail.id);
+  check("none on save: fails still take full", failNone.every(a => a.lostValue + a.lostTemp === 6), JSON.stringify(failNone));
   check("players never get the damage box in content", !save.html.includes("mass-roller-damage"));
 
   phase = "B";
