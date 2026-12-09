@@ -17,6 +17,7 @@
 
 /* Token HUD button */
 #token-hud .mass-roller-hud { position: relative; }
+#token-hud .mass-roller-hud.mass-roller-hidden { display: none; }
 #token-hud .mass-roller-hud .count {
   position: absolute; right: -4px; bottom: -4px;
   font-size: 10px; line-height: 14px; min-width: 14px; padding: 0 2px;

@@ -15,7 +15,7 @@ Any time several creatures have to make the same roll at once: a dragon's breath
 
 1. **Select the tokens** that need to roll. Drag a box around them, or hold Shift and click each one.
 2. **Open the Mass Roller.** Any of these works:
-   - right-click one of the selected tokens and click the **d20** button on its menu (it shows how many tokens are selected),
+   - right-click one of the selected tokens and click the **d20** button on its menu (it shows how many tokens are selected, and only appears when two or more are),
    - press **Shift+R**,
    - or click the **d20** button in the token tools on the left.
 3. **Pick the roll:** a saving throw, an ability check, a skill check, a tool check, or a concentration save.
@@ -40,6 +40,7 @@ Everyone who failed takes full damage, and everyone who saved takes the share yo
 - **Show roll dialog for each** opens the usual roll window for every creature in turn, if you want to tweak individual rolls. **Also post each roll card** posts each creature's normal roll card as well as the summary.
 - The window remembers your last choices.
 - Three copies of the same goblin each roll separately. Tokens of a single player character only roll once.
+- To roll for a single token, use **Shift+R** or the token tools button. The right-click button stays hidden until at least two tokens are selected, so it doesn't clutter the menu.
 - Players can use it too, for tokens they own.
 
 ## Settings

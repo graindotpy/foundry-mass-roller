@@ -57,27 +57,66 @@ Hooks.once("ready", () => {
 /*  Right-click: Token HUD button               */
 /* -------------------------------------------- */
 
+/**
+ * The tokens the HUD button would roll for: the selection, plus the right-clicked token if it isn't selected.
+ * @param {TokenHUD} hud
+ * @returns {number}
+ */
+function hudRollCount(hud) {
+  const controlled = canvas.tokens?.controlled ?? [];
+  const token = hud?.object;
+  return controlled.length + ((token && !controlled.includes(token)) ? 1 : 0);
+}
+
+/**
+ * Show the HUD button only when it would roll for more than one token, and keep its count current.
+ * One token can still use Shift+R or the token controls button.
+ * @param {TokenHUD} hud
+ * @param {HTMLElement} button
+ */
+function refreshHudButton(hud, button) {
+  const count = hudRollCount(hud);
+  button.classList.toggle("mass-roller-hidden", count < 2);
+  button.dataset.tooltip = game.i18n.format("MASSROLLER.HudTooltip", { count });
+  button.setAttribute("aria-label", button.dataset.tooltip);
+  button.innerHTML = `<i class="fa-solid fa-dice-d20"></i><span class="count">${count}</span>`;
+}
+
 Hooks.on("renderTokenHUD", (hud, html) => {
   if ( game.system.id !== "dnd5e" ) return;
   const col = html.querySelector(".col.left") ?? html.querySelector(".col");
-  if ( !col || col.querySelector(".mass-roller-hud") ) return;
-  const count = canvas.tokens.controlled.length;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "control-icon mass-roller-hud";
-  button.dataset.tooltip = game.i18n.format("MASSROLLER.HudTooltip", { count });
-  button.setAttribute("aria-label", button.dataset.tooltip);
-  button.innerHTML = `<i class="fa-solid fa-dice-d20"></i>${count > 1 ? `<span class="count">${count}</span>` : ""}`;
-  button.addEventListener("click", event => {
-    event.preventDefault();
-    event.stopPropagation();
-    // Right-clicking a token that isn't selected only opens its HUD; roll for the selection plus that token.
-    const token = hud.object;
-    if ( token && !token.controlled ) token.control({ releaseOthers: false });
-    hud.close();
-    openForSelection();
+  if ( !col ) return;
+  let button = col.querySelector(".mass-roller-hud");
+  if ( !button ) {
+    button = document.createElement("button");
+    button.type = "button";
+    button.className = "control-icon mass-roller-hud";
+    button.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      // Right-clicking a token that isn't selected only opens its HUD; roll for the selection plus that token.
+      const token = hud.object;
+      if ( token && !token.controlled ) token.control({ releaseOthers: false });
+      hud.close();
+      openForSelection();
+    });
+    col.append(button);
+  }
+  refreshHudButton(hud, button);
+});
+
+// Selecting or releasing tokens while the HUD is open (e.g. shift-click) shows or hides the button.
+let hudRefreshQueued = false;
+Hooks.on("controlToken", () => {
+  if ( hudRefreshQueued ) return;
+  hudRefreshQueued = true;
+  // releaseAll and box selection fire this once per token; refresh once after they finish.
+  queueMicrotask(() => {
+    hudRefreshQueued = false;
+    const hud = canvas.hud?.token;
+    const button = hud?.rendered ? hud.element?.querySelector(".mass-roller-hud") : null;
+    if ( button ) refreshHudButton(hud, button);
   });
-  col.append(button);
 });
 
 /* -------------------------------------------- */

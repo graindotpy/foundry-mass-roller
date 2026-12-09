@@ -147,15 +147,63 @@ try {
 
   phase = "A";
   // A. Right-click flow: select three tokens, right-click one, click the HUD button, roll a DC 13 Dex save.
-  await page.evaluate(() => {
-    canvas.tokens.releaseAll();
-    for ( const t of canvas.tokens.placeables.filter(t => t.name !== "Goblin 2") ) t.control({ releaseOthers: false });
-  });
   const rogueScreen = await page.evaluate(() => {
     const t = canvas.tokens.placeables.find(t => t.name === "Rogue");
     const p = canvas.stage.worldTransform.apply(t.center);
     const r = canvas.app.view.getBoundingClientRect();
     return { x: r.left + p.x, y: r.top + p.y };
+  });
+  const hudButton = () => page.evaluate(() => {
+    const b = document.querySelector("#token-hud .mass-roller-hud");
+    return { open: !!canvas.hud.token?.rendered, present: !!b, visible: !!b && b.offsetParent !== null,
+      count: b?.querySelector(".count")?.textContent ?? null };
+  });
+  // A0. One token selected: the HUD has no mass roll button.
+  await page.evaluate(() => {
+    canvas.tokens.releaseAll();
+    canvas.tokens.placeables.find(t => t.name === "Rogue").control();
+  });
+  await page.mouse.click(rogueScreen.x, rogueScreen.y, { button: "right" });
+  await page.waitForSelector("#token-hud", { state: "visible", timeout: 5000 }).catch(() => {});
+  const single = await hudButton();
+  check("one token: HUD opens without the mass roll button", single.open && !single.visible, JSON.stringify(single));
+  await page.screenshot({ path: join(SHOTS, "0-token-hud-single.png") });
+  // A1. Selecting more tokens while the HUD is open shows the button with the new count.
+  await page.evaluate(() => {
+    for ( const t of canvas.tokens.placeables.filter(t => !["Rogue", "Goblin 2"].includes(t.name)) ) {
+      t.control({ releaseOthers: false });
+    }
+  });
+  await page.waitForTimeout(300);
+  const grown = await hudButton();
+  check("selecting more tokens with the HUD open shows the button",
+    !grown.open || (grown.visible && grown.count === "3"), JSON.stringify(grown));
+  // A2. Right-clicking an unselected token selects only it, so no button; Shift+right-click adds it, so 2.
+  await page.evaluate(() => {
+    canvas.hud.token.close();
+    canvas.tokens.releaseAll();
+    canvas.tokens.placeables.find(t => t.name === "Goblin 2").control();
+  });
+  await page.mouse.click(rogueScreen.x, rogueScreen.y, { button: "right" });
+  await page.waitForTimeout(300);
+  const plain = await hudButton();
+  check("right-click an unselected token: no button", plain.open && !plain.visible, JSON.stringify(plain));
+  await page.evaluate(() => {
+    canvas.hud.token.close();
+    canvas.tokens.releaseAll();
+    canvas.tokens.placeables.find(t => t.name === "Goblin 2").control();
+  });
+  await page.keyboard.down("Shift");
+  await page.mouse.click(rogueScreen.x, rogueScreen.y, { button: "right" });
+  await page.keyboard.up("Shift");
+  await page.waitForTimeout(300);
+  const plusOne = await hudButton();
+  check("shift+right-click a second token: button counts 2", plusOne.visible && plusOne.count === "2",
+    JSON.stringify(plusOne));
+  await page.evaluate(() => {
+    canvas.hud.token.close();
+    canvas.tokens.releaseAll();
+    for ( const t of canvas.tokens.placeables.filter(t => t.name !== "Goblin 2") ) t.control({ releaseOthers: false });
   });
   await page.mouse.click(rogueScreen.x, rogueScreen.y, { button: "right" });
   let hudOk = true;
