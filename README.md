@@ -9,9 +9,10 @@ every result and a pass/fail count.
 ## Use
 
 1. Select the tokens (drag a box, or shift-click).
-2. Right-click one of them and click the **d20** button on the token HUD (it shows how many are selected).
+2. Right-click one of them and click the **d20** button on the token HUD (it shows how many are selected and
+   only appears when two or more are; it updates if you change the selection while the HUD is open).
    You can also press **Shift+R** (rebindable under Configure Controls) or use the d20 button in the token
-   controls on the left.
+   controls on the left; both also work for a single token.
 3. Pick the roll:
    - **Saving throw** or **Ability check**: pick the ability.
    - **Skill check** or **Tool check**: pick the skill or tool, and optionally a different ability.
