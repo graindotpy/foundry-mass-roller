@@ -2,6 +2,7 @@
  * Mass Roller: the rolling logic, kept separate from the UI so it can be called from macros
  * (`game.modules.get("mass-roller").api.roll(...)`) and tested on its own.
  */
+import { applyMode, canonicalMode, currentMode, nativeMode } from "./modes.mjs";
 
 export const MODULE_ID = "mass-roller";
 
@@ -20,7 +21,8 @@ export const ADV_MODES = ["normal", "advantage", "disadvantage"];
  * @property {number|null} [dc]        Difficulty class. Null or undefined rolls without a DC.
  * @property {string} [advantage]      One of ADV_MODES. "normal" keeps each actor's own advantage state.
  * @property {string} [bonus]          Situational bonus formula added to every roll, e.g. "1d4".
- * @property {string} [rollMode]       A key of CONFIG.Dice.rollModes. Defaults to the core roll mode setting.
+ * @property {string} [rollMode]       Who sees the rolls: public, gm, blind or self (Foundry v13's names, such as
+ *                                     gmroll, work too). Defaults to the mode picked in the chat sidebar.
  * @property {boolean} [prompt]        Show dnd5e's roll configuration dialog for each actor.
  * @property {boolean} [individualCards]  Also post each actor's own roll card to chat.
  */
@@ -125,7 +127,8 @@ export function buildRollCall(options) {
   const b = bonus?.trim();
   if ( b ) config.rolls = [{ parts: [b], data: {}, options: {} }];
   const message = { create: !!individualCards };
-  if ( rollMode ) message.rollMode = rollMode;
+  const mode = nativeMode(rollMode);
+  if ( mode ) message.rollMode = mode;
   return { method, config, dialog: { configure: !!prompt }, message };
 }
 
@@ -147,18 +150,18 @@ export function summarize(results) {
 
 /**
  * Combine several roll modes into one for the summary message, so that nobody can read the summary who couldn't
- * read every roll in it. Foundry's rules for roll messages: gmroll is readable by GMs and the author, blindroll
- * by GMs only, selfroll by the author only.
+ * read every roll in it. Foundry's rules for roll messages: gm is readable by GMs and the author, blind by
+ * GMs only, self by the author only.
  * Blind and self together leave only a GM author: for anyone else nobody may read both, so `rollMode` is null.
- * @param {Array<string|null|undefined>} modes
+ * @param {Array<string|null|undefined>} modes  Modes under either Foundry version's names.
  * @param {boolean} isGM  Whether the user posting the summary is a GM.
- * @returns {string|null}  The roll mode to use, or null when no summary should be posted.
+ * @returns {string|null}  The mode to use (see MODES in modes.mjs), or null when no summary should be posted.
  */
 export function combineRollModes(modes, isGM) {
-  const set = new Set(modes.filter(m => ["publicroll", "gmroll", "blindroll", "selfroll"].includes(m)));
-  if ( set.has("blindroll") && set.has("selfroll") ) return isGM ? "selfroll" : null;
-  for ( const m of ["selfroll", "blindroll", "gmroll"] ) if ( set.has(m) ) return m;
-  return "publicroll";
+  const set = new Set(modes.map(canonicalMode));
+  if ( set.has("blind") && set.has("self") ) return isGM ? "self" : null;
+  for ( const m of ["self", "blind", "gm"] ) if ( set.has(m) ) return m;
+  return "public";
 }
 
 /**
@@ -305,7 +308,7 @@ export async function postSummary(results, summary, options) {
   );
   // The summary is as private as every roll in it (a roll made blind in its own dialog stays blind).
   const rollMode = combineRollModes([
-    options.rollMode ?? game.settings.get("core", "rollMode"), ...results.map(r => r.rollMode)
+    canonicalMode(options.rollMode) ?? currentMode(), ...results.map(r => r.rollMode)
   ], game.user.isGM);
   if ( !rollMode ) {
     ui.notifications.warn("MASSROLLER.Warn.NoSummary", { localize: true });
@@ -314,7 +317,7 @@ export async function postSummary(results, summary, options) {
   // The rolls ride on the summary so Foundry applies its roll visibility rules to it (a blind non-roll message
   // would still show its author the results). With individual cards on, each roll already has its own message
   // and dice animation, so leave them off unless they are needed to keep a player's blind summary hidden.
-  const needRolls = !options.individualCards || ((rollMode === "blindroll") && !game.user.isGM);
+  const needRolls = !options.individualCards || ((rollMode === "blind") && !game.user.isGM);
   const rolls = needRolls ? results.map(r => r.roll).filter(Boolean) : [];
   const data = {
     author: game.user.id,
@@ -329,6 +332,6 @@ export async function postSummary(results, summary, options) {
       }
     }
   };
-  ChatMessage.applyRollMode(data, rollMode);
+  applyMode(data, rollMode);
   return ChatMessage.implementation.create(data);
 }

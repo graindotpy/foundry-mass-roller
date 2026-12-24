@@ -42,6 +42,7 @@ Everyone who failed takes full damage, and everyone who saved takes the share yo
 - Three copies of the same goblin each roll separately. Tokens of a single player character only roll once.
 - To roll for a single token, use **Shift+R** or the token tools button. The right-click button stays hidden until at least two tokens are selected, so it doesn't clutter the menu.
 - Players can use it too, for tokens they own.
+- It works on both Foundry 13 and Foundry 14. Your remembered choices carry over when you upgrade.
 
 ## Settings
 

@@ -1,6 +1,7 @@
 import {
   MODULE_ID, ROLL_TYPES, ADV_MODES, collectTargets, massRoll, parseDC, toolLabel
 } from "./roller.mjs";
+import { canonicalMode, currentMode, modeChoices } from "./modes.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -88,14 +89,12 @@ export class MassRollDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     const skills = sorted(Object.fromEntries(Object.entries(CONFIG.DND5E.skills).map(([k, s]) => [k, s.label])));
     const tools = sorted(Object.fromEntries(Object.keys(CONFIG.DND5E.tools).map(k => [k, toolLabel(k)])));
     const tool = o.tool && (o.tool in CONFIG.DND5E.tools) ? o.tool : (tools[0]?.value ?? "");
-    const rollModes = Object.entries(CONFIG.Dice.rollModes).map(([value, m]) => ({
-      value, label: game.i18n.localize(m.label ?? m)
-    }));
     return {
-      o: { ...o, tool, rollMode: o.rollMode || game.settings.get("core", "rollMode") },
+      o: { ...o, tool, rollMode: canonicalMode(o.rollMode) ?? currentMode() },
       types: ROLL_TYPES.map(value => ({ value, label: game.i18n.localize(`MASSROLLER.Type.${value}`) })),
       advModes: ADV_MODES.map(value => ({ value, label: game.i18n.localize(`MASSROLLER.Advantage.${value}`) })),
-      abilities, skills, tools, rollModes,
+      abilities, skills, tools,
+      rollModes: modeChoices(),
       targets: this.targets.map((t, i) => ({
         index: i, name: t.name, img: t.img, included: !this.excluded.has(i)
       })),
