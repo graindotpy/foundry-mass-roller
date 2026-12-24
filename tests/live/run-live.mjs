@@ -62,7 +62,6 @@ const cleanUp = () => {
   rmSync(lockFile, { force: true });
   if ( process.env.KEEP_UP ) { console.log("KEEP_UP set: server left running (stop with fk-live down)"); return; }
   try { fk("stop", NAME); } catch (e) { console.error(e.message); }
-  try { fk("down"); } catch (e) { console.error(e.message); }
 };
 process.on("exit", cleanUp);
 process.on("SIGINT", () => process.exit(130));
@@ -85,7 +84,8 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   let phase = "login";
-  // dnd5e reports its own spell lists as missing when the PC is too busy to load its compendiums in time.
+  // dnd5e reports its own spell lists as missing when its compendiums don't load, which happens when several
+  // instances share one copy of them.
   const pageError = (p, e) => {
     const text = `[${p}] ${e.stack ?? e}`;
     if ( /could not be found to register as spell list/.test(text) && !/mass-roller/.test(text) ) dnd5eNoise++;
@@ -539,7 +539,7 @@ try {
   await player.evaluate(() => game.logOut()).catch(() => {});
   await playerCtx.close();
 
-  if ( dnd5eNoise ) console.log(`ignored ${dnd5eNoise} dnd5e spell list errors (compendiums still loading)`);
+  if ( dnd5eNoise ) console.log(`ignored ${dnd5eNoise} dnd5e spell list errors (compendiums not loaded)`);
   check("no page errors", errors.length === 0, errors.join("\n"));
   check("no deprecation warnings from the module", deprecated.length === 0, deprecated.join("\n"));
 
