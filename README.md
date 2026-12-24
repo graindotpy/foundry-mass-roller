@@ -4,7 +4,7 @@ A Foundry VTT module for the **dnd5e** system: select several tokens, right-clic
 throw, ability check, skill or tool check for all of them at once. Set a DC and you get one chat card with
 every result and a pass/fail count.
 
-- Foundry VTT v13, dnd5e 5.x (tested on 13.351 with dnd5e 5.3.3)
+- Foundry VTT v13 with dnd5e 5.x, or Foundry VTT v14 with dnd5e 6.x (one release covers both)
 
 ## Use
 
@@ -55,6 +55,8 @@ api.roll({ type: "skill", skill: "prc", advantage: "advantage" }, canvas.tokens.
 
 Options: `type` (`save`, `check`, `skill`, `tool`, `concentration`), `ability`, `skill`, `tool`, `dc`,
 `advantage` (`normal`, `advantage`, `disadvantage`), `bonus`, `rollMode`, `prompt`, `individualCards`.
+`rollMode` is `public`, `gm`, `blind` or `self`; Foundry v13's names (`publicroll`, `gmroll`, …) work on both
+versions too, so older macros keep working. Without it, the mode picked in the chat sidebar is used.
 `api.roll` returns `{ results, summary, message }`.
 
 ```js
@@ -74,7 +76,13 @@ For development you can instead copy (or link) this folder into your Foundry dat
 
 - `npm test`: unit tests (Node 20+).
 - `npm run live`: live test on a private Foundry instance using FoundryKeeper's `fk-live` tool
-  (`~/Documents/FoundryKeeper/live-test`). See the header of `tests/live/run-live.mjs`.
+  (`~/Documents/FoundryKeeper/live-test`, or the setup `FK_LIVE_HOME` points at). Run it on both Foundry versions
+  before a release: `main` publishes one release for v13 and v14 alike. See the header of `tests/live/run-live.mjs`.
+
+### Foundry v13 and v14
+
+`scripts/modes.mjs` holds the only difference between the versions: v14 renamed the roll modes and moved their setting
+and labels. The module uses the v14 names everywhere and converts when it calls Foundry or dnd5e.
 
 ## Releases
 

@@ -4,6 +4,8 @@
  *
  *   node tests/live/run-live.mjs [instance=mr1]
  *
+ * Runs on Foundry v13 and v14: FK_LIVE_HOME picks the test setup, and with it the Foundry version.
+ *
  * Creates the instance on first use (a copy of the test world, with the FoundryKeeper module removed so
  * nothing talks to LegendKeeper), links this checkout in as the mass-roller module, holds the instance's
  * test lock, runs the checks in a headless Chrome as GM user claude2, then stops the server again.
@@ -84,13 +86,18 @@ try {
   const errors = [];
   let phase = "login";
   page.on("pageerror", e => errors.push(`[${phase}] ${e.stack ?? e}`));
-  page.on("console", m => { if ( (m.type() === "error") && /mass-roller/i.test(m.text()) ) errors.push(m.text()); });
+  const deprecated = [];
+  page.on("console", m => {
+    if ( !/mass-roller/i.test(m.text()) ) return;
+    if ( m.type() === "error" ) errors.push(m.text());
+    else if ( /deprecat|backwards-compatible|since version/i.test(m.text()) ) deprecated.push(`[${phase}] ${m.text()}`);
+  });
 
-  const login = async () => {
-    await page.goto(`${URL_}/join`);
-    await page.selectOption('select[name="userid"]', { label: USER });
-    await page.click('button[name="join"]');
-    await page.waitForFunction(() => window.game?.ready === true, null, { timeout: 120000 });
+  const login = async (p = page, user = USER) => {
+    await p.goto(`${URL_}/join`);
+    await p.selectOption('select[name="userid"]', { label: user });
+    await p.click('button[name="join"]');
+    await p.waitForFunction(() => window.game?.ready === true, null, { timeout: 120000 });
   };
   await login();
 
@@ -108,16 +115,26 @@ try {
   }
   const versions = await page.evaluate(() => ({
     foundry: game.version, dnd5e: game.system.version, active: game.modules.get("mass-roller")?.active,
-    api: !!game.modules.get("mass-roller")?.api
+    api: !!game.modules.get("mass-roller")?.api, title: game.modules.get("mass-roller")?.title,
+    gpu: (() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+      return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null;
+    })()
   }));
   console.log("versions", versions);
   check("module active with API", versions.active && versions.api);
+  check("title has the [Grainserver] prefix", versions.title?.startsWith("[Grainserver] "), versions.title);
+  // dnd5e's own roll dialog uses the running Foundry's names for the roll modes.
+  const v13 = Number.parseInt(versions.foundry) < 14;
+  const blindName = v13 ? "blindroll" : "blind";
 
   phase = "fixture";
   // Fixture: a scene with three actors (two linked PCs, one unlinked NPC placed twice).
   await page.evaluate(async () => {
     for ( const s of game.scenes.filter(s => s.name === "Mass Roller Test") ) await s.delete();
     for ( const a of game.actors.filter(a => a.name.startsWith("MR ")) ) await a.delete();
+    for ( const u of game.users.filter(u => u.name === "MR Player") ) await u.delete();
     await ChatMessage.deleteDocuments(game.messages.filter(m => m.getFlag("mass-roller", "summary")).map(m => m.id));
     const mk = (name, type, abilities, extra = {}) => Actor.create({
       name, type, img: "icons/svg/mystery-man.svg",
@@ -221,7 +238,7 @@ try {
   await page.selectOption("#mass-roller-dialog [name=ability]", "dex");
   await page.fill("#mass-roller-dialog [name=dc]", "13");
   await page.selectOption("#mass-roller-dialog [name=advantage]", "normal");
-  await page.selectOption("#mass-roller-dialog [name=rollMode]", "publicroll");
+  await page.selectOption("#mass-roller-dialog [name=rollMode]", "public");
   const skillHidden = await page.$eval("#mass-roller-dialog [name=skill]", el => el.closest(".form-group").hidden);
   check("skill field hidden for saves", skillHidden);
   await page.screenshot({ path: join(SHOTS, "2-dialog.png") });
@@ -253,6 +270,8 @@ try {
   const cardSel = `#chat .chat-message[data-message-id="${summaryId}"]`;
   await page.evaluate(async () => { ui.sidebar.expand?.(); ui.chat.activate?.(); await ui.chat.scrollBottom?.(); });
   await page.waitForTimeout(800);
+  check("the chat log shows the card itself, not the bare dice", await page.locator(`${cardSel} .mass-roller-summary .result`).count() === 3
+    && await page.locator(`${cardSel} .dice-roll`).count() === 0);
   await page.locator(cardSel).screenshot({ path: join(SHOTS, "3-summary-card.png") }).catch(e => console.log("card screenshot:", e.message));
   await page.screenshot({ path: join(SHOTS, "3b-screen.png") });
 
@@ -271,7 +290,7 @@ try {
   const hpNow = () => page.evaluate(() => Object.fromEntries(canvas.tokens.placeables.map(t => [t.document.uuid, t.actor.system.attributes.hp.value])));
   const rollFor = dc => page.evaluate(async ({ dc, names }) => {
     const tokens = canvas.tokens.placeables.filter(t => names.includes(t.name));
-    const { message, results } = await game.modules.get("mass-roller").api.roll({ type: "save", ability: "dex", dc, rollMode: "publicroll" }, tokens);
+    const { message, results } = await game.modules.get("mass-roller").api.roll({ type: "save", ability: "dex", dc, rollMode: "public" }, tokens);
     return { id: message.id, res: results.map(r => ({ tokenUuid: r.target.token.uuid, success: r.success })) };
   }, { dc, names: ["Fighter", "Rogue", "Goblin 1"] });
   const fighterUuid = await page.evaluate(() => canvas.tokens.placeables.find(t => t.name === "Fighter").document.uuid);
@@ -334,7 +353,7 @@ try {
     canvas.tokens.releaseAll();
     const tokens = canvas.tokens.placeables.filter(t => t.name !== "Goblin 2");
     const { message } = await game.modules.get("mass-roller").api.roll(
-      { type: "save", ability: "str", dc: 30, rollMode: "publicroll" }, tokens);
+      { type: "save", ability: "str", dc: 30, rollMode: "public" }, tokens);
     return message.id;
   });
   const hardSel = `#chat .chat-message[data-message-id="${hardId}"]`;
@@ -351,6 +370,10 @@ try {
   await page.waitForTimeout(300);
   check("Select passed with no passes clears the selection",
     await page.evaluate(() => canvas.tokens.controlled.length === 0));
+  await page.locator(`${hardSel} .result[data-token-uuid]`).first().click({ timeout: 5000 });
+  await page.waitForTimeout(500);
+  const rowPick = await page.evaluate(() => canvas.tokens.controlled.map(t => t.document.uuid));
+  check("clicking a row selects that token", rowPick.length === 1 && rowPick[0] === hard[0].tokenUuid, JSON.stringify(rowPick));
 
   phase = "C";
   // C. Skill with advantage and no DC, via the API, with individual cards.
@@ -358,7 +381,7 @@ try {
     const tokens = canvas.tokens.placeables;
     const n = game.messages.size;
     const { results, summary } = await game.modules.get("mass-roller").api.roll(
-      { type: "skill", skill: "ste", advantage: "advantage", individualCards: true, rollMode: "gmroll" }, tokens);
+      { type: "skill", skill: "ste", advantage: "advantage", individualCards: true, rollMode: "gm" }, tokens);
     const msgs = game.messages.contents.slice(n);
     return {
       count: results.length, summary,
@@ -378,7 +401,7 @@ try {
   // D. Concentration defaults to DC 10; a situational bonus is added.
   const conc = await page.evaluate(async () => {
     const { results } = await game.modules.get("mass-roller").api.roll(
-      { type: "concentration", bonus: "2", rollMode: "publicroll" }, canvas.tokens.placeables.slice(0, 2));
+      { type: "concentration", bonus: "2", rollMode: "public" }, canvas.tokens.placeables.slice(0, 2));
     return results.map(r => ({ target: r.roll?.options.target, formula: r.roll?.formula, success: r.success,
       total: r.roll?.total, error: r.error }));
   });
@@ -418,21 +441,100 @@ try {
   phase = "G";
   const gPromise = page.evaluate(async () => {
     const { message } = await game.modules.get("mass-roller").api.roll(
-      { type: "skill", skill: "prc", prompt: true, rollMode: "publicroll" }, canvas.tokens.placeables.slice(0, 1));
+      { type: "skill", skill: "prc", prompt: true, rollMode: "public" }, canvas.tokens.placeables.slice(0, 1));
     return { blind: message.blind, whisper: message.whisper.length };
   });
   await page.waitForSelector(".roll-configuration [name=rollMode]", { state: "visible", timeout: 10000 });
-  await page.selectOption(".roll-configuration [name=rollMode]", "blindroll");
+  await page.selectOption(".roll-configuration [name=rollMode]", blindName);
   await page.locator(".roll-configuration button", { hasText: /normal/i }).first().click();
   const g = await gPromise;
   check("blind roll chosen in the actor's dialog makes the summary blind", g.blind === true, JSON.stringify(g));
 
+  // I. The d20 button in the token controls, with a selection remembered under Foundry v13's roll mode names.
+  phase = "I";
+  await page.evaluate(async () => {
+    await game.settings.set("mass-roller", "lastOptions", { type: "save", ability: "wis", rollMode: "gmroll" });
+    canvas.tokens.activate();
+    canvas.tokens.releaseAll();
+    canvas.tokens.placeables[0].control();
+  });
+  await page.waitForTimeout(500);
+  await page.click('#scene-controls [data-tool="massRoller"]', { timeout: 5000 }).catch(e => console.log("controls:", e.message));
+  const viaControls = await page.waitForSelector("#mass-roller-dialog", { state: "visible", timeout: 5000 }).catch(() => null);
+  check("the token controls button opens the dialog", !!viaControls);
+  if ( viaControls ) {
+    const modes = await page.$eval("#mass-roller-dialog [name=rollMode]", el => ({
+      value: el.value, options: [...el.options].map(o => [o.value, o.textContent.trim()]) }));
+    check("a roll mode saved on v13 is still picked", modes.value === "gm", JSON.stringify(modes));
+    check("four roll modes, each with a readable label", modes.options.length === 4
+      && modes.options.every(([v, l]) => l && (l !== v) && !/^[A-Z]+\./.test(l)), JSON.stringify(modes.options));
+  }
+  await page.evaluate(() => foundry.applications.instances.get("mass-roller-dialog")?.close());
+
+  // J. What a player can see of each summary, on a second client.
+  phase = "J";
+  await page.evaluate(async () => {
+    const user = await User.create({ name: "MR Player", role: CONST.USER_ROLES.PLAYER });
+    await game.actors.getName("MR Rogue").update({ [`ownership.${user.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+  });
+  const playerCtx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  const player = await playerCtx.newPage();
+  player.on("pageerror", e => errors.push(`[player] ${e.stack ?? e}`));
+  await login(player, "MR Player");
+  const seenBy = async (p, id) => {
+    await p.waitForFunction(id => !!game.messages.get(id), id, { timeout: 10000 });
+    await p.waitForTimeout(500);
+    return p.evaluate(id => {
+      const m = game.messages.get(id);
+      const el = document.querySelector(`#chat [data-message-id="${id}"]`);
+      return { visible: m.visible, content: m.isContentVisible,
+        rows: el?.querySelectorAll(".mass-roller-summary .result").length ?? 0,
+        damage: !!el?.querySelector(".mass-roller-damage") };
+    }, id);
+  };
+  const rollAs = (p, rollMode, name) => p.evaluate(async ({ rollMode, name }) => {
+    const tokens = canvas.scene.tokens.filter(t => !name || (t.name === name));
+    const { message } = await game.modules.get("mass-roller").api.roll({ type: "save", ability: "dex", dc: 12, rollMode }, tokens);
+    return message.id;
+  }, { rollMode, name });
+  const pub = await seenBy(player, await rollAs(page, "public"));
+  check("player sees a public summary, without the damage box", pub.visible && (pub.rows === 4) && !pub.damage, JSON.stringify(pub));
+  for ( const mode of ["gm", "blind", "self", "gmroll", "blindroll", "selfroll"] ) {
+    const got = await seenBy(player, await rollAs(page, mode));
+    check(`player can't see a GM's "${mode}" summary`, !got.visible && (got.rows === 0), JSON.stringify(got));
+  }
+  // The chat sidebar's mode is used when the roll doesn't name one.
+  const key = v13 ? "rollMode" : "messageMode";
+  const was = await page.evaluate(async ({ key, blindName }) => {
+    const was = game.settings.get("core", key);
+    await game.settings.set("core", key, blindName);
+    return was;
+  }, { key, blindName });
+  const byDefault = await rollAs(page, undefined);
+  await page.evaluate(({ key, was }) => game.settings.set("core", key, was), { key, was });
+  check("no roll mode given: the chat sidebar's mode is used",
+    await page.evaluate(id => game.messages.get(id).blind, byDefault));
+  // A player's own rolls.
+  const ownGm = await rollAs(player, "gm", "Rogue");
+  const ownGmSeen = { player: await seenBy(player, ownGm), gm: await seenBy(page, ownGm) };
+  check("a player's private roll is readable by them and the GM", ownGmSeen.player.rows === 1 && ownGmSeen.gm.rows === 1,
+    JSON.stringify(ownGmSeen));
+  const ownBlind = await rollAs(player, "blind", "Rogue");
+  const ownBlindSeen = { player: await seenBy(player, ownBlind), gm: await seenBy(page, ownBlind) };
+  check("a player's blind roll hides the result from them, not from the GM", !ownBlindSeen.player.content
+    && (ownBlindSeen.player.rows === 0) && (ownBlindSeen.gm.rows === 1), JSON.stringify(ownBlindSeen));
+  await player.screenshot({ path: join(SHOTS, "5-player-view.png") });
+  await player.evaluate(() => game.logOut()).catch(() => {});
+  await playerCtx.close();
+
   check("no page errors", errors.length === 0, errors.join("\n"));
+  check("no deprecation warnings from the module", deprecated.length === 0, deprecated.join("\n"));
 
   // Clean up the fixture.
   await page.evaluate(async () => {
     for ( const s of game.scenes.filter(s => s.name === "Mass Roller Test") ) await s.delete();
     for ( const a of game.actors.filter(a => a.name.startsWith("MR ")) ) await a.delete();
+    for ( const u of game.users.filter(u => u.name === "MR Player") ) await u.delete();
     await game.settings.set("mass-roller", "lastOptions", {});
   });
   await page.evaluate(() => game.logOut()).catch(() => {});

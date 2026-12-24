@@ -2,12 +2,12 @@
   "id": "mass-roller",
   "title": "[Grainserver] Mass Roller",
   "description": "Select several tokens, right-click, and roll a saving throw, ability check, skill or tool check for all of them at once, with an optional DC and a pass/fail summary in chat. For the dnd5e system.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "authors": [{ "name": "graindotpy" }],
-  "compatibility": { "minimum": "13", "verified": "13.351", "maximum": "13" },
+  "compatibility": { "minimum": "13", "verified": "14.371", "maximum": "14" },
   "relationships": {
     "systems": [
-      { "id": "dnd5e", "type": "system", "compatibility": { "minimum": "5.0.0", "verified": "5.3.3" } }
+      { "id": "dnd5e", "type": "system", "compatibility": { "minimum": "5.0.0", "verified": "6.1.2" } }
     ]
   },
   "esmodules": ["scripts/main.mjs"],
