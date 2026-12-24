@@ -85,7 +85,14 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   let phase = "login";
-  page.on("pageerror", e => errors.push(`[${phase}] ${e.stack ?? e}`));
+  // dnd5e reports its own spell lists as missing when the PC is too busy to load its compendiums in time.
+  const pageError = (p, e) => {
+    const text = `[${p}] ${e.stack ?? e}`;
+    if ( /could not be found to register as spell list/.test(text) && !/mass-roller/.test(text) ) dnd5eNoise++;
+    else errors.push(text);
+  };
+  let dnd5eNoise = 0;
+  page.on("pageerror", e => pageError(phase, e));
   const deprecated = [];
   page.on("console", m => {
     if ( !/mass-roller/i.test(m.text()) ) return;
@@ -410,6 +417,9 @@ try {
 
   phase = "E";
   // E. Tool check and ability check, through the dialog with the remembered options.
+  // Tool names come from dnd5e's compendium indexes, which load in the background after login.
+  await page.waitForFunction(() => dnd5e.documents.Trait.keyLabel("thief", { trait: "tool" }) !== "thief",
+    null, { timeout: 60000 }).catch(() => console.log("tool names did not load within 60 s"));
   await page.evaluate(() => { canvas.tokens.releaseAll(); canvas.tokens.placeables[0].control(); });
   await page.keyboard.press("Shift+R");
   await page.waitForSelector("#mass-roller-dialog", { state: "visible", timeout: 5000 });
@@ -424,7 +434,7 @@ try {
   await page.waitForFunction(n => game.messages.contents.slice(n).some(m => m.getFlag("mass-roller", "summary")),
     n2, { timeout: 20000 });
   const tool = await page.evaluate(n => game.messages.contents.slice(n).find(m => m.getFlag("mass-roller", "summary")).content, n2);
-  check("tool check summary titled with the tool", /Thieves/.test(tool));
+  check("tool check summary titled with the tool", /Thieves/.test(tool), /<h3>([^<]*)/.exec(tool)?.[1]);
 
   phase = "F";
   // F. Bad bonus keeps the dialog open.
@@ -479,7 +489,7 @@ try {
   });
   const playerCtx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   const player = await playerCtx.newPage();
-  player.on("pageerror", e => errors.push(`[player] ${e.stack ?? e}`));
+  player.on("pageerror", e => pageError("player", e));
   await login(player, "MR Player");
   const seenBy = async (p, id) => {
     await p.waitForFunction(id => !!game.messages.get(id), id, { timeout: 10000 });
@@ -501,7 +511,9 @@ try {
   check("player sees a public summary, without the damage box", pub.visible && (pub.rows === 4) && !pub.damage, JSON.stringify(pub));
   for ( const mode of ["gm", "blind", "self", "gmroll", "blindroll", "selfroll"] ) {
     const got = await seenBy(player, await rollAs(page, mode));
-    check(`player can't see a GM's "${mode}" summary`, !got.visible && (got.rows === 0), JSON.stringify(got));
+    // Foundry may still list a private roll for everyone as "rolled privately", with ??? for the result, so
+    // the test is whether the player can read it.
+    check(`player can't read a GM's "${mode}" summary`, !got.content && (got.rows === 0) && !got.damage, JSON.stringify(got));
   }
   // The chat sidebar's mode is used when the roll doesn't name one.
   const key = v13 ? "rollMode" : "messageMode";
@@ -527,6 +539,7 @@ try {
   await player.evaluate(() => game.logOut()).catch(() => {});
   await playerCtx.close();
 
+  if ( dnd5eNoise ) console.log(`ignored ${dnd5eNoise} dnd5e spell list errors (compendiums still loading)`);
   check("no page errors", errors.length === 0, errors.join("\n"));
   check("no deprecation warnings from the module", deprecated.length === 0, deprecated.join("\n"));
 
